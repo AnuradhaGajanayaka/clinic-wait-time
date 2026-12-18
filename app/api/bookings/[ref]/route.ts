@@ -1,4 +1,4 @@
-import { allow } from "@/lib/rateLimit";
+import { allow, recordFailure } from "@/lib/rateLimit";
 import { isValidRefFormat, normaliseRef } from "@/lib/queue";
 import { getStore } from "@/lib/store";
 
@@ -11,10 +11,12 @@ export async function GET(request: Request, ctx: RouteContext<"/api/bookings/[re
   }
   const ref = normaliseRef((await ctx.params).ref);
   if (!isValidRefFormat(ref)) {
+    recordFailure(ip);
     return Response.json({ found: false }, { status: 404, headers: noStore });
   }
   try {
     const view = await getStore().findBooking(ref, new Date());
+    if (!view.found) recordFailure(ip);
     return Response.json(view, { status: view.found ? 200 : 404, headers: noStore });
   } catch (err) {
     console.error("booking lookup failed", err);
