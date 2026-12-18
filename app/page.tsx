@@ -1,69 +1,86 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
 
-export default function Home() {
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { ClinicHeader } from "@/components/ClinicHeader";
+import { ClinicWarning } from "@/components/ClinicWarning";
+import { lookup, saveLast } from "@/lib/client";
+import { isValidRefFormat, normaliseRef } from "@/lib/queue";
+
+type Problem = null | "not_found" | "too_many" | "error";
+
+export default function FindMyWait() {
+  const router = useRouter();
+  const [ref, setRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Problem>(null);
+  const [triedRef, setTriedRef] = useState("");
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const clean = normaliseRef(ref);
+    setTriedRef(clean);
+    if (!isValidRefFormat(clean)) {
+      setProblem("not_found");
+      return;
+    }
+    setBusy(true);
+    const result = await lookup(clean);
+    if (result.kind === "ok") {
+      saveLast(result.view, Date.now());
+      router.push(`/b/${clean}`);
+      return;
+    }
+    setBusy(false);
+    setProblem(result.kind);
+  }
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main>
+      <ClinicHeader />
+      <h1>Check your waiting time</h1>
+      <form className="card" onSubmit={onSubmit} noValidate>
+        <label htmlFor="ref">Booking reference</label>
+        <input
+          id="ref"
+          name="ref"
+          className="ref-input"
+          value={ref}
+          onChange={(e) => setRef(e.target.value.toUpperCase())}
+          maxLength={8}
+          autoComplete="off"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          aria-describedby="ref-hint"
         />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
+        <p id="ref-hint" className="hint">6 letters and numbers, for example AB7K29. It is on your booking message or card.</p>
+        <button className="btn primary" type="submit" aria-busy={busy} disabled={busy}>
+          {busy ? <><span className="spin" aria-hidden="true" /> Checking…</> : "Show my wait"}
+        </button>
+      </form>
+
+      {problem === "not_found" && (
+        <ClinicWarning title="We can't find that booking">
           <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
+            {triedRef ? <>We have no booking with reference <strong>{triedRef}</strong>. </> : null}
+            Please check the reference and try again, or call the clinic.
           </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        </ClinicWarning>
+      )}
+      {problem === "too_many" && (
+        <ClinicWarning title="Too many tries">
+          <p>Please wait a minute and try again, or call the clinic.</p>
+        </ClinicWarning>
+      )}
+      {problem === "error" && (
+        <ClinicWarning title="We can't check right now">
+          <p>Please check your internet connection and try again, or call the clinic.</p>
+        </ClinicWarning>
+      )}
+
+      <p className="foot">No account needed. If this is an emergency, call your local emergency number or go to the nearest emergency department.</p>
+    </main>
   );
 }
